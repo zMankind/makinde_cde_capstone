@@ -1,0 +1,9 @@
+# Extraction + loading (installed into the Airflow image in Phase 6)
+boto3>=1.35
+psycopg2-binary>=2.9
+python-dotenv>=1.0
+pandas>=2.2
+pyarrow>=15.0
+gspread>=6.0
+google-auth>=2.30
+snowflake-connector-python[pandas]>=3.12

@@ -120,3 +120,58 @@
 - **Verified least privilege:** as CDEBITE_TRANSFORMER we can create/drop tables in RAW, and
   `CREATE DATABASE` is denied. `.env` now uses this role + `CDEBITE_WH` (no ACCOUNTADMIN for pipelines).
 - Gotcha: one "Done" apply hadn't actually run (state unchanged). Always check `Apply complete!`.
+
+## 2026-12-22: Service user imported into Terraform
+- `terraform/main/snowflake_users.tf`: `import` blocks bring the hand-made `CDEBITE_SVC` user and its
+  ACCOUNTADMIN grant under Terraform. Only the very first creation (chicken-and-egg: Terraform needs a
+  user to log in) was manual. The public key is read from `~/.snowflake/cdebite_rsa_key.pub`.
+- Matched the user's existing settings in config (login/display name, `default_secondary_roles_option = "ALL"`)
+  so the import changed nothing real; the only diff was the provider's `mins_to_unlock = -1` placeholder.
+  The re-plan afterwards showed "No changes". *Interview point: import vs re-create.*
+
+## 2026-12-22: Phase 2, shared extraction helpers
+- `extract/utils/naming.py`: snake_case column names (`'Order ID '`→`order_id`, `placedAt`→`placed_at`),
+  de-duplicates collisions (`email`, `email_2`), prefixes names starting with a digit. Names only;
+  values are never touched (raw stays raw).
+- `extract/utils/s3_writer.py`: adds `_loaded_at` (UTC), `_source_system`, `_run_id`; writes Snappy
+  Parquet to `raw/<source>/<entity>/ingest_date=YYYY-MM-DD/run_id=<run_id>/data.parquet`.
+  **Idempotent:** the key depends only on the run's identity, so a rerun overwrites its own file.
+  Airflow run_ids are made path-safe (`:` and `+` replaced).
+- `extract/utils/watermark.py`: incremental high-water mark per entity in
+  `s3://<lake>/_state/watermarks/...json`. It records each run's `from`/`to` window, so a **rerun reuses
+  its original window** (otherwise a rerun would load nothing and overwrite good data with an empty
+  file). Committed only after the data write succeeds. *Interview point: incremental + idempotent together.*
+- Tested locally (no AWS). Note: pandas 3 turns `None` into `NaN` at DataFrame creation; values are otherwise identical.
+- Added `requirements.txt`.
+
+## 2026-12-22: Phase 2, Postgres extractor
+- `extract/postgres_extract.py` + shared `extract/utils/pg.py` (read-only connection via SSM).
+  4 incremental tables (users, restaurants, orders, payments: window `(from, to]` on `updated_at`) and
+  2 full-load tables (order_items, couriers). Write to the lake first, then commit the watermark.
+  CLI: `python -m extract.postgres_extract [--tables ...] [--dry-run]`; Airflow calls `extract_postgres(run_id, ingest_date)`.
+- **Reruns are idempotent:** a rerun reuses its recorded window (`from` *and* `to`), so it reproduces the same rows.
+- **Reliability issue found:** on a flaky network (iPhone hotspot) a query hung forever with 0% CPU.
+  Fix: TCP keepalives (detects a dead link in ~60s), `statement_timeout = 2 min`, and a per-table
+  retry (3 attempts, reconnect, 5s/10s backoff). *README/interview: fail fast + retry > hang.*
+- Dry run (first-ever run = full load): users 2,000 · restaurants 120 · orders 15,500 · payments 17,327 ·
+  order_items 38,754 · couriers 150. All match the source counts.
+- Max `updated_at`: orders 2026-11-01, restaurants 2026-11-11. The source data is historical (Oct–Nov 2026).
+- **First real load (`--run-id initial_load`):** all 6 files landed under `raw/postgres/<table>/ingest_date=2026-12-22/run_id=initial_load/`.
+  Verified by reading back: row counts match the source exactly; every file has `_loaded_at`, `_source_system`,
+  `_run_id`. 4 watermarks recorded. The run took ~7 min over the hotspot.
+- TODO: a second run with the same run_id should show 2 S3 versions per file and identical counts (idempotency screenshot for the slides).
+
+## 2026-12-22: Phase 2, S3 events extractor
+- `extract/s3_events_extract.py`: reads `s3://cde-capstone-project/cdebite/<entity>/year=/month=/day=/` and writes one
+  raw file per entity per run to our lake (`raw/s3/<entity>/...`). The guide requires the pipeline to extract from S3 itself.
+- **Window:** daily mode = run date + **3-day lookback** (late-arriving partitions); backfill mode = `--start-date/--end-date`.
+  Re-read rows are expected; staging dedupes on `event_id` / `ping_id` keeping the earliest `ingested_at` / `received_at`.
+- Source facts: 1 file per day for Oct 1–31 2026 (~2.5k rows/day). `event_properties` is already a JSON string (kept as-is).
+  `year/month/day` exist only in the path, so they're added as columns; `_source_file` added for lineage.
+- No files for a window means a warning and nothing written (e.g. a run dated today on historical data).
+- Dry-run backfill Oct 1–31: app_events 77,490 rows; driver_gps_pings 80,073 rows; 31/31 partitions each.
+- **First real load (`initial_load`, Oct 1–31):** app_events 77,490 rows; driver_gps_pings 80,073 rows (verified by reading back).
+- **Bug found:** the naming helper stripped the leading `_` from `_source_file` (it landed as `source_file`).
+  Fixed: `to_snake_case` keeps one leading underscore for lineage columns. Rerunning with the same run_id overwrites
+  the file (this rerun also doubles as the idempotency demo).
+- README written (overview, architecture diagram in Mermaid, tools, structure, setup); kept up to date as we go.

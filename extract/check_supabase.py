@@ -4,27 +4,7 @@ Lists every user table with its exact name, column count and row count.
 Run: python -m extract.check_supabase
 """
 
-import psycopg2
-
-from extract.utils.ssm import get_parameter
-
-SSM_PARAM = "/production/supabase/database/credentials"
-
-
-def get_connection():
-    creds = get_parameter(SSM_PARAM)
-    conn = psycopg2.connect(
-        host=creds["host"],
-        port=5432,
-        dbname=creds["database_name"],
-        user=creds["username"],
-        password=creds["password"],
-        sslmode="require",
-        connect_timeout=10,
-    )
-    # Production DB: enforce SELECT-only at the session level.
-    conn.set_session(readonly=True)
-    return conn
+from extract.utils.pg import get_connection
 
 
 def main():

@@ -45,3 +45,9 @@ variable "snowflake_schemas" {
   type        = set(string)
   default     = ["RAW", "STAGING", "INTERMEDIATE", "MARTS", "SNAPSHOTS"]
 }
+
+variable "snowflake_public_key_path" {
+  description = "Path to the service user's RSA public key (safe to share; set on the user)"
+  type        = string
+  default     = "~/.snowflake/cdebite_rsa_key.pub"
+}
