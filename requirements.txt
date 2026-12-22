@@ -2,7 +2,7 @@
 boto3>=1.35
 psycopg2-binary>=2.9
 python-dotenv>=1.0
-pandas>=2.2
+pandas>=2.1.2,<2.2  # match Airflow 2.10 provider constraints (snowflake/google providers)
 pyarrow>=15.0
 gspread>=6.0
 google-auth>=2.30

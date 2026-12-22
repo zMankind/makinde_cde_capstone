@@ -45,14 +45,14 @@ by **Apache Airflow**, packaged with **Docker**, provisioned with **Terraform** 
 |---|---|
 | Source access (Supabase via SSM, S3, Google Sheets service account) | ✅ |
 | Terraform: remote state, data lake bucket, Snowflake database/schemas/warehouse/role/service user | ✅ |
-| Terraform: IAM pipeline user and Snowflake storage-integration role | ⏳ waiting on account permissions |
+| Terraform: IAM role + Snowflake storage integration | ⚠️ blocked: course AWS user has no IAM rights (tested: AccessDenied) |
 | Extraction to raw layer: Postgres (6 tables) | ✅ |
 | Extraction to raw layer: S3 events (2 entities) | ✅ |
-| Extraction to raw layer: Google Sheets (4 sheets) | ⏳ |
-| Load raw into Snowflake | ⏳ |
+| Extraction to raw layer: Google Sheets (4 sheets) | ✅ |
+| Load raw into Snowflake (Python loader, run by Airflow): 12 RAW tables | ✅ |
 | dbt models and tests | ⏳ |
-| Airflow orchestration | ⏳ |
-| Docker image on Docker Hub | ⏳ |
+| Airflow orchestration (ingestion: extract → lake → Snowflake RAW) | ✅ stack + DAG running; dbt tasks to follow |
+| Docker image (built locally) / pushed to Docker Hub | ✅ / ⏳ |
 | CI/CD (GitHub Actions) | ⏳ |
 
 ---
@@ -156,6 +156,7 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 ├── extract/                         # extraction layer (raw)
 │   ├── postgres_extract.py          # ✅ Supabase → lake (incremental + full loads)
 │   ├── s3_events_extract.py         # ✅ course S3 → lake (daily + lookback, backfill)
+│   ├── gsheets_extract.py           # ✅ Google Sheets → lake (full refresh, all text)
 │   ├── check_supabase.py            # read-only connectivity check
 │   ├── check_gsheets.py             # read-only connectivity check
 │   └── utils/
@@ -163,6 +164,7 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 │       ├── s3_writer.py             # metadata columns + idempotent Parquet writes
 │       ├── watermark.py             # incremental high-water marks (rerun-safe)
 │       ├── pg.py                    # read-only Postgres connection (fail fast)
+│       ├── gsheets.py               # read-only Google Sheets client
 │       └── ssm.py                   # secrets from AWS SSM at runtime
 ├── terraform/
 │   ├── bootstrap/                   # ✅ state bucket (run once, local state)
@@ -245,6 +247,7 @@ python -m extract.check_gsheets
 ```bash
 python -m extract.postgres_extract --run-id initial_load
 python -m extract.s3_events_extract --run-id initial_load --start-date 2026-10-01 --end-date 2026-10-31
+python -m extract.gsheets_extract --run-id initial_load
 # add --dry-run to read and count without writing
 ```
 
@@ -254,7 +257,7 @@ python -m extract.s3_events_extract --run-id initial_load --start-date 2026-10-0
 
 - **Snowflake region:** Zurich (`AWS_EU_CENTRAL_2`); the lake is in Frankfurt (`eu-central-1`), so the warehouse reads
   across regions. The brief's Frankfurt requirement applies to the AWS data.
-- **IAM via Terraform:** written but waiting on IAM permissions for the course AWS user (which has S3 and SSM only).
+- **IAM via Terraform:** the course AWS user has S3 and SSM rights only; `iam:CreateRole` returns AccessDenied (tested). The raw layer is therefore loaded into Snowflake by a Python loader (`write_pandas`) instead of storage integration + `COPY INTO`.
 - **Terraform's Snowflake user** has `ACCOUNTADMIN`, which the storage integration needs; pipelines use the
   least-privilege `CDEBITE_TRANSFORMER` role.
 - **Historical source data** (October–November 2026): daily runs dated today find no new S3 partitions; the initial

@@ -1,0 +1,23 @@
+# Keep secrets, state and junk out of the image build context.
+.env
+.env.*
+*.json
+*.pem
+*.p8
+*.key
+.git/
+.github/
+terraform/
+**/.terraform/
+*.tfstate*
+*.tfvars
+**/__pycache__/
+**/*.pyc
+logs/
+airflow/logs/
+dbt_cdebite/target/
+dbt_cdebite/logs/
+dbt_cdebite/dbt_packages/
+docs/
+CLAUDE.md
+.DS_Store

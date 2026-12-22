@@ -5,21 +5,7 @@ header row and data-row count. Prints no cell values beyond the headers.
 Run: python -m extract.check_gsheets
 """
 
-import os
-
-import gspread
-
-KEY_PATH = os.getenv("GOOGLE_SA_KEY_PATH", "gcp-sa-cdebite.json")
-
-# Read-only scopes: the service account cannot modify the sheets even by mistake.
-SCOPES = [
-    "https://www.googleapis.com/auth/spreadsheets.readonly",
-    "https://www.googleapis.com/auth/drive.readonly",
-]
-
-
-def get_client() -> gspread.Client:
-    return gspread.service_account(filename=KEY_PATH, scopes=SCOPES)
+from extract.utils.gsheets import get_client
 
 
 def main():
