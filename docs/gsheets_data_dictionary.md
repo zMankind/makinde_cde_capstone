@@ -1,8 +1,8 @@
-# Google Sheets: expected data dictionary (unverified)
+# Google Sheets: data dictionary (verified 2026-12-22)
 
 Source: a data dictionary shared in the course (the brief's README has a basic version).
-**Not yet confirmed against the actual sheets.** Check tab names, column names and casing
-when we first read them, and note any differences in BUILD_LOG.
+**Verified:** all columns match exactly. Each spreadsheet has one tab, `Sheet1`. Spreadsheet titles carry a
+"Copy of " prefix and one typo (`restuarant_commission_contracts`); the extractor maps titles to clean entity names.
 
 | Sheet | Primary key | Columns | Feeds |
 |---|---|---|---|

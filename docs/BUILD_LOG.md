@@ -48,3 +48,21 @@
   real `timestamptz`, so mixed-format date grime will likely be in Sheets/S3, not here.
 - **Early grime signal:** 17,327 payments for 15,500 orders means ~1.8k extra rows from retries
   and multiple attempts. Dedup in staging.
+
+## 2026-12-22: Google Sheets access + check
+- **Setup:** 4 sheets copied to my Drive and shared (Viewer) with a GCP service account. Key file
+  `gcp-sa-cdebite.json` lives in the repo folder and is gitignored. Sheets API and Drive API enabled.
+- **Code:** `extract/check_gsheets.py` uses **read-only OAuth scopes** (`spreadsheets.readonly`,
+  `drive.readonly`), so the service account can't edit the sheets even by mistake. `openall()`
+  finds every sheet shared with it, so there are no hard-coded IDs.
+- **Findings:**
+
+  | spreadsheet title | rows | note |
+  |---|---|---|
+  | Copy of courier_shifts_incentives | 3,472 | |
+  | Copy of marketing_campaigns_promos | 5 | tiny lookup |
+  | Copy of restuarant_commission_contracts | 240 | **typo in title**; 240 contracts for 120 restaurants means about 2 contract versions each (changing terms over time) |
+  | Copy of support_refunds_disputes | 662 | |
+- Columns match the shared data dictionary exactly; one tab (`Sheet1`) per spreadsheet.
+- **Tooling note:** `conda run` hit "permission denied"; call `/usr/local/anaconda3/envs/cdebite/bin/python`
+  directly, or `conda activate cdebite` in the terminal.
