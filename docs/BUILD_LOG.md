@@ -66,3 +66,57 @@
 - Columns match the shared data dictionary exactly; one tab (`Sheet1`) per spreadsheet.
 - **Tooling note:** `conda run` hit "permission denied"; call `/usr/local/anaconda3/envs/cdebite/bin/python`
   directly, or `conda activate cdebite` in the terminal.
+
+## 2026-12-22: Snowflake login check: MFA blocks password login
+- `.env` created in the repo root (gitignored). The first login gave a 404: the account identifier
+  was still an example value. After fixing it, the host resolves, but the login **times out**,
+  because the user has **MFA** and a script can't approve the Duo push.
+- **Decision (later):** switch programmatic access to **key-pair authentication** (RSA key; public key
+  set on the Snowflake user; private key file gitignored). The same key serves Terraform, the Python
+  loader, dbt and Airflow. *README/security point:* no passwords in pipelines, and MFA stays on for humans.
+
+## 2026-12-22: Phase 1, Terraform bootstrap + lake bucket
+- **Bootstrap** (`terraform/bootstrap`, local state): state bucket `cdebite-tfstate-340752803932`
+  with versioning, SSE-S3, all public access blocked and `prevent_destroy`.
+- **Blocker:** the course IAM user lacks `dynamodb:CreateTable` (and can't read its own IAM policies).
+  **Decision:** use **S3 native state locking** (`use_lockfile = true`, Terraform >= 1.10) instead of
+  DynamoDB, which is deprecated for locking. Same guarantee (remote state + lock), no extra service.
+  Asked the instructor for IAM permissions (pipeline user + Snowflake integration role).
+- **Main** (`terraform/main`, S3 backend key `main/terraform.tfstate`): data lake bucket
+  `cdebite-lake-340752803932` with versioning, SSE-S3, public access blocked, and a lifecycle
+  rule expiring non-current versions after 30 days (keeps rerun overwrites from growing cost).
+- *README points:* least privilege, encryption at rest, why the state is remote, why S3 locking.
+
+## 2026-12-22: Snowflake key-pair auth + service user
+- RSA key pair generated in `~/.snowflake/` (outside the repo; private key mode 600, unencrypted so
+  automation can use it). `.env` gets `SNOWFLAKE_PRIVATE_KEY_PATH`.
+- **Debugging path:** a password login timed out (MFA). Key-pair on my own user gave
+  "JWT token is invalid": the fingerprint matched, but my user was created **lowercase-quoted**
+  (`"akinolamakinde13"`) and the connector upper-cases the user in the JWT, so the name never
+  matched. A temporary DNS glitch also caused one false alarm.
+- **Fix:** dedicated **service user `CDEBITE_SVC`** (`TYPE = SERVICE`: key-pair only, no password,
+  no MFA). Humans keep MFA; pipelines get their own identity. *README security point.*
+- It has `ACCOUNTADMIN` for now, because Terraform needs it for the storage integration. The
+  loader, dbt and Airflow will move to a least-privilege role that Terraform creates.
+- **Discovery:** the Snowflake account is in **AWS_EU_CENTRAL_2 (Zurich)**, not Frankfurt. S3 reads
+  from the Frankfurt lake are cross-region (small egress cost). Note in the README.
+- **Decision:** stay on the Zurich Snowflake account for now (the brief says Frankfurt). A Snowflake
+  account's region can't be changed; moving means a new trial and re-creating `CDEBITE_SVC` with the
+  same public key. *README:* list as a known deviation, with the cross-region read cost.
+
+## 2026-12-22: Checked plan against the official guide
+- Guide: https://github.com/zMankind/CDE-Capstone-Project-Cohort-3 (README only).
+- The plan is within the guide. Clarifications: the state backend only needs object storage (no
+  DynamoDB); "Frankfurt" refers to the AWS data, so the Zurich Snowflake account is fine.
+- **Must-haves to watch:** IAM *must* be Terraformed (waiting on instructor permissions; the guide
+  only grants S3 + SSM). Bring the hand-made `CDEBITE_SVC` user and its grants under Terraform via import.
+
+## 2026-12-22: Phase 1, Snowflake objects via Terraform
+- Provider `snowflakedb/snowflake` v2.25, logging in as `CDEBITE_SVC` (key-pair). Account values sit in
+  a gitignored `terraform.tfvars` (template: `example.tfvars`).
+- Created 17 objects: warehouse `CDEBITE_WH` (XSMALL, auto-suspend 60s, initially suspended), database
+  `CDEBITE`, schemas RAW / STAGING / INTERMEDIATE / MARTS / **SNAPSHOTS** (extra schema for dbt SCD2),
+  role `CDEBITE_TRANSFORMER` (granted to SYSADMIN and CDEBITE_SVC) with usage + create rights per schema.
+- **Verified least privilege:** as CDEBITE_TRANSFORMER we can create/drop tables in RAW, and
+  `CREATE DATABASE` is denied. `.env` now uses this role + `CDEBITE_WH` (no ACCOUNTADMIN for pipelines).
+- Gotcha: one "Done" apply hadn't actually run (state unchanged). Always check `Apply complete!`.
