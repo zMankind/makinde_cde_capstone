@@ -23,6 +23,15 @@ x-airflow-common: &airflow-common
     AWS_REGION: eu-central-1
     SNOWFLAKE_PRIVATE_KEY_PATH: /home/airflow/.snowflake/cdebite_rsa_key.p8
     GOOGLE_SA_KEY_PATH: /opt/airflow/secrets/gcp-sa-cdebite.json
+    # Failure-alert email. Defaults go to the local Mailpit inbox (http://localhost:8025);
+    # set SMTP_* in .env to use a real mail server instead.
+    AIRFLOW__SMTP__SMTP_HOST: ${SMTP_HOST:-mailpit}
+    AIRFLOW__SMTP__SMTP_PORT: ${SMTP_PORT:-1025}
+    AIRFLOW__SMTP__SMTP_STARTTLS: ${SMTP_STARTTLS:-False}
+    AIRFLOW__SMTP__SMTP_SSL: "False"
+    AIRFLOW__SMTP__SMTP_USER: ${SMTP_USER:-}
+    AIRFLOW__SMTP__SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    AIRFLOW__SMTP__SMTP_MAIL_FROM: ${SMTP_MAIL_FROM:-airflow@cdebite.local}
   volumes:
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/plugins:/opt/airflow/plugins
@@ -39,6 +48,13 @@ x-airflow-common: &airflow-common
       condition: service_healthy
 
 services:
+  # Local SMTP server that catches Airflow's alert emails (web inbox on :8025). Nothing is sent out.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "8025:8025"
+    restart: unless-stopped
+
   airflow-db:
     image: postgres:16
     environment:

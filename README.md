@@ -167,7 +167,7 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 │       └── iam.tf                   # ✅ pipeline IAM user + least-privilege policy (gated)
 ├── airflow/
 │   ├── dags/cdebite_pipeline.py     # ✅ the daily DAG
-│   └── plugins/alerts.py            # ✅ Slack failure alert
+│   └── dags/cdebite_alert_test.py   # ✅ forced failure to prove the email alert
 ├── dbt_cdebite/
 │   ├── macros/                      # ✅ reusable cleaning (timestamps, phones, ids) + schema naming
 │   ├── models/staging/              # ✅ 12 stg_* views: types, casing, dedup, parsing + tests
@@ -304,7 +304,8 @@ start → [extract_postgres (6 tasks) | extract_s3_events | extract_gsheets]
       → load_raw_to_snowflake → dbt_source_freshness → dbt_run → dbt_test → end
 ```
 - **Retries:** every task retries twice with exponential backoff.
-- **Alerts:** a final failure posts to Slack (`SLACK_WEBHOOK_URL`).
+- **Alerts:** a final failure emails `ALERT_EMAIL` through Airflow's SMTP settings. Locally, emails land in
+  the Mailpit inbox at http://localhost:8025; set `SMTP_*` in `.env` to use a real mail server.
 - **Reruns:** rerunning a run_id rewrites the same lake files and replaces the same RAW rows.
 
 ### Step 7: dbt locally (optional)

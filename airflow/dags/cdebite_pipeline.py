@@ -15,13 +15,13 @@ DAG with config {"s3_start_date": "2026-10-01", "s3_end_date": "2026-10-31"}.
 Without config, S3 extraction processes ds plus a 3-day lookback.
 """
 
+import os
 from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task, task_group
 from airflow.models.param import Param
 from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
-from alerts import notify_failure
 
 DATE_OR_EMPTY = r"^$|^\d{4}-\d{2}-\d{2}$"
 POSTGRES_TABLES = ["users", "restaurants", "orders", "payments", "order_items", "couriers"]
@@ -34,7 +34,10 @@ default_args = {
     "retry_delay": timedelta(minutes=5),
     "retry_exponential_backoff": True,  # 5m, then ~10m
     "max_retry_delay": timedelta(minutes=30),
-    "on_failure_callback": notify_failure,  # fires once retries are exhausted
+    # Failure alert: Airflow emails ALERT_EMAIL through its SMTP settings once retries are exhausted.
+    "email": [os.getenv("ALERT_EMAIL", "data-alerts@cdebite.local")],
+    "email_on_failure": True,
+    "email_on_retry": False,
 }
 
 

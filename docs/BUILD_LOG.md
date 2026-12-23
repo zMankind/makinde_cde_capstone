@@ -316,3 +316,15 @@
 - **Headline insights (Oct 2026):** 32% of delivered orders loss-making; promo orders net €0.08–1.28 vs €6.90
   without promo, with no lift in 30-day repeat rate; 82% of late orders had slow transit vs 31% slow kitchen;
   peak hours not worse; Porto most late (17.8%), Lisbon least (12.9%); Indian/Thai ≈ €3/order vs Burger €7.51.
+
+## 2026-12-23 — Failure alerts switched from Slack to Airflow email (SMTP)
+
+- The guide asks for "failure notification/alert" and names no channel, so Slack was dropped.
+- Alerts now use Airflow's built-in `email_on_failure` (fires once retries are exhausted) to `ALERT_EMAIL`,
+  through `AIRFLOW__SMTP__*` settings in docker-compose.
+- **Mailpit** (local SMTP server + web inbox on http://localhost:8025) receives the emails by default, so the
+  alert can be proven without real mail credentials. Real SMTP = set `SMTP_*` in `.env`.
+- **Verified:** triggered `cdebite_alert_test` → task failed → "Airflow alert: ... forced_failure ... [failed]"
+  arrived in the Mailpit inbox.
+- Removed `airflow/plugins/alerts.py` (Slack). Screenshots kept in `docs/screenshots/`: October backfill
+  ingestion run (green) and the overnight network-down run (failed, downstream stopped).

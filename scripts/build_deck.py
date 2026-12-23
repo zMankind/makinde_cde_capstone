@@ -313,7 +313,7 @@ feats = [
     ("Idempotent:", "a rerun of the same run overwrites its own lake files and replaces its own RAW rows."),
     ("Incremental:", "Postgres reads only rows changed since the last watermark; big facts MERGE on their key."),
     ("Late data:", "S3 events are re-read with a 3-day lookback; duplicates are removed in staging."),
-    ("Resilient:", "each task retries twice with exponential backoff, then a failure alert is sent to Slack."),
+    ("Resilient:", "each task retries twice with exponential backoff, then a failure alert is emailed."),
     ("Deterministic:", "every task is keyed on Airflow's run_id and logical date."),
 ]
 bullets(s, 0.6, 3.85, 12.1, 3.0, feats, size=16, gap=8)

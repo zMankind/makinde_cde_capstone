@@ -1,13 +1,14 @@
-"""Alert test: one task that always fails, wired to the same failure callback as the pipeline.
+"""Alert test: one task that always fails, with the same email alert settings as the pipeline.
 
-Trigger it manually to prove a failure reaches Slack without breaking the real pipeline.
-No schedule, no retries (so the alert arrives immediately).
+Trigger it manually to prove a failure alert is delivered without breaking the real pipeline.
+No schedule and no retries, so the alert arrives immediately. Locally the email lands in
+Mailpit (http://localhost:8025); with real SMTP settings in .env it goes to ALERT_EMAIL.
 """
 
+import os
 from datetime import datetime
 
 from airflow.decorators import dag, task
-from alerts import notify_failure
 
 
 @dag(
@@ -15,14 +16,19 @@ from alerts import notify_failure
     schedule=None,
     start_date=datetime(2026, 12, 1),
     catchup=False,
-    default_args={"owner": "cdebite-data", "retries": 0, "on_failure_callback": notify_failure},
+    default_args={
+        "owner": "cdebite-data",
+        "retries": 0,
+        "email": [os.getenv("ALERT_EMAIL", "data-alerts@cdebite.local")],
+        "email_on_failure": True,
+    },
     tags=["cdebite", "test"],
     doc_md=__doc__,
 )
 def cdebite_alert_test():
     @task
     def forced_failure():
-        raise RuntimeError("Forced failure to test the CDEBite Slack alert")
+        raise RuntimeError("Forced failure to test the CDEBite email alert")
 
     forced_failure()
 
