@@ -1,0 +1,162 @@
+version: 2
+
+models:
+  - name: stg_users
+    description: One row per user; email lower/trimmed, phone digits-only.
+    tests:
+      - dbt_utils.expression_is_true:
+          expression: "regexp_like(email, '^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$')"
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+      - name: email
+        tests: [not_null]
+      - name: city
+        tests:
+          - accepted_values: {values: ["Lisbon", "Porto", "Braga", "Coimbra"]}
+      - name: account_status
+        tests:
+          - accepted_values: {values: ["active", "suspended", "deleted"]}
+
+  - name: stg_restaurants
+    columns:
+      - name: restaurant_id
+        tests: [unique, not_null]
+      - name: city
+        tests:
+          - accepted_values: {values: ["Lisbon", "Porto", "Braga", "Coimbra"]}
+
+  - name: stg_couriers
+    columns:
+      - name: courier_id
+        tests: [unique, not_null]
+      - name: vehicle_type
+        tests:
+          - accepted_values: {values: ["bicycle", "scooter", "motorcycle", "car"]}
+
+  - name: stg_orders
+    description: One row per order; promo codes upper-cased; timestamps in UTC.
+    tests:
+      - dbt_utils.expression_is_true:
+          expression: "delivered_at is null or delivered_at >= placed_at"
+      - dbt_utils.expression_is_true:
+          expression: "abs(total_amount - (subtotal_amount + delivery_fee - discount_amount)) <= 0.01"
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: user_id
+        tests:
+          - not_null
+          - relationships: {to: ref('stg_users'), field: user_id}
+      - name: restaurant_id
+        tests:
+          - not_null
+          - relationships: {to: ref('stg_restaurants'), field: restaurant_id}
+      - name: courier_id
+        tests:
+          - relationships: {to: ref('stg_couriers'), field: courier_id}
+      - name: order_status
+        tests:
+          - accepted_values: {values: ["placed", "preparing", "picked_up", "delivered", "cancelled"]}
+      - name: total_amount
+        tests:
+          - dbt_utils.expression_is_true: {expression: ">= 0"}
+
+  - name: stg_order_items
+    tests:
+      - dbt_utils.expression_is_true:
+          expression: "abs(line_total - quantity * unit_price) <= 0.01"
+    columns:
+      - name: order_item_id
+        tests: [unique, not_null]
+      - name: order_id
+        tests:
+          - relationships: {to: ref('stg_orders'), field: order_id}
+
+  - name: stg_payments
+    description: Every payment attempt; is_latest_attempt marks the one that counts.
+    columns:
+      - name: payment_id
+        tests: [unique, not_null]
+      - name: order_id
+        tests:
+          - relationships: {to: ref('stg_orders'), field: order_id}
+      - name: payment_status
+        tests:
+          - accepted_values: {values: ["succeeded", "failed"]}
+      - name: amount
+        tests:
+          - dbt_utils.expression_is_true: {expression: ">= 0"}
+
+  - name: stg_app_events
+    description: One row per event (earliest ingested copy); dated by event_timestamp.
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: event_name
+        tests:
+          - accepted_values:
+              values: ["app_opened", "restaurant_viewed", "item_added", "checkout_started", "order_placed"]
+
+  - name: stg_gps_pings
+    description: One row per ping (earliest receipt; device retries removed).
+    columns:
+      - name: ping_id
+        tests: [unique, not_null]
+      - name: latitude
+        tests:
+          - dbt_utils.expression_is_true: {expression: "between 36 and 43"}
+
+  - name: stg_promos
+    columns:
+      - name: campaign_promo_id
+        tests: [unique, not_null]
+      - name: promo_code
+        tests: [unique, not_null]
+      - name: discount_value
+        tests: [not_null]
+      - name: start_date
+        tests: [not_null]
+
+  - name: stg_courier_shifts
+    columns:
+      - name: shift_id
+        tests: [unique, not_null]
+      - name: shift_start_at
+        description: Parsed from hand-typed text; null would mean an unparseable format.
+        tests: [not_null]
+      - name: shift_end_at
+        tests: [not_null]
+      - name: base_hourly_rate
+        tests: [not_null]
+      - name: courier_id
+        tests:
+          - relationships: {to: ref('stg_couriers'), field: courier_id}
+
+  - name: stg_commission_contracts
+    columns:
+      - name: contract_id
+        tests: [unique, not_null]
+      - name: commission_rate
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true: {expression: "between 0 and 1"}
+      - name: effective_from
+        tests: [not_null]
+      - name: restaurant_id
+        tests:
+          - relationships: {to: ref('stg_restaurants'), field: restaurant_id}
+
+  - name: stg_refunds
+    columns:
+      - name: ticket_id
+        tests: [unique, not_null]
+      - name: order_id
+        description: Cleaned from '#UPPER-UUID' entries; every ticket must match an order.
+        tests:
+          - not_null
+          - relationships: {to: ref('stg_orders'), field: order_id}
+      - name: refund_amount
+        tests: [not_null]
+      - name: created_at
+        tests: [not_null]

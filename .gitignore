@@ -51,3 +51,4 @@ data/
 
 # ---------- Local AI assistant notes (not part of the repo) ----------
 CLAUDE.md
+!dbt_cdebite/profiles.yml

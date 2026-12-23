@@ -42,15 +42,15 @@ by **Apache Airflow**, packaged with **Docker**, provisioned with **Terraform** 
 |---|---|
 | Source access (Supabase via SSM, S3, Google Sheets service account) | ✅ |
 | Terraform: remote state, data lake bucket, Snowflake database/schemas/warehouse/role/service user | ✅ |
-| Terraform: IAM role + Snowflake storage integration | ⚠️ blocked: course AWS user has no IAM rights (tested: AccessDenied) |
+| Terraform: pipeline IAM user + least-privilege policy | ✅ code + valid plan; apply gated by `enable_iam` (course AWS user is denied `iam:Create*`) |
 | Extraction to raw layer: Postgres (6 tables) | ✅ |
 | Extraction to raw layer: S3 events (2 entities) | ✅ |
 | Extraction to raw layer: Google Sheets (4 sheets) | ✅ |
 | Load raw into Snowflake (Python loader, run by Airflow): 12 RAW tables | ✅ |
-| dbt models and tests | ⏳ |
-| Airflow orchestration (ingestion: extract → lake → Snowflake RAW) | ✅ stack + DAG running; dbt tasks to follow |
-| Docker image (built locally) / pushed to Docker Hub | ✅ / ⏳ |
-| CI/CD (GitHub Actions) | ⏳ |
+| dbt: 12 staging, 4 intermediate, 11 star-schema, 4 business marts; 106 tests | ✅ `dbt build` PASS=137 |
+| Airflow orchestration: extract → lake → RAW → dbt freshness → run → test | ✅ |
+| Docker image with Python code, DAG and dbt (built locally) | ✅ |
+| CI (ruff, sqlfluff, terraform fmt/validate) and CD (build + push to Docker Hub) | ✅ workflows in `.github/workflows/` |
 
 ---
 
@@ -67,7 +67,7 @@ flowchart LR
     subgraph ORCH["Apache Airflow (Docker)"]
         EX["Python extractors<br/>postgres · s3 events · sheets"]
         LOAD["Load to Snowflake"]
-        DBT["dbt build<br/>snapshot · run · test"]
+        DBT["dbt<br/>freshness · run · test"]
     end
 
     subgraph LAKE["Data lake: S3 (eu-central-1)"]
@@ -77,7 +77,6 @@ flowchart LR
 
     subgraph DWH["Snowflake: CDEBITE database"]
         R["RAW"] --> STG["STAGING"] --> INT["INTERMEDIATE"] --> M["MARTS"]
-        SNAP["SNAPSHOTS (SCD2)"]
     end
 
     SSM[["AWS SSM<br/>Parameter Store"]] -. credentials at runtime .-> EX
@@ -88,7 +87,6 @@ flowchart LR
     EX <--> WM
     RAW --> LOAD --> R
     DBT --> STG
-    DBT --> SNAP
     M --> BI["Analytics / BI / ML"]
 
     subgraph PLAT["Platform"]
@@ -115,7 +113,7 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 | Data lake | **AWS S3** | Sources already live in AWS (Frankfurt); cheap, durable object storage; Parquet keeps types and compresses well |
 | Warehouse | **Snowflake** | Separates storage and compute; XSMALL warehouse that auto-suspends after 60s keeps cost near zero; first-class dbt support |
 | Extraction | **Python** (psycopg2, boto3, pyarrow, pandas, gspread) | Full control over incremental logic, idempotency and messy data; small volumes don't need Spark |
-| Transformation | **dbt** (dbt-snowflake, dbt_utils) | SQL models with lineage, tests, snapshots (SCD2) and docs as code |
+| Transformation | **dbt** (dbt-snowflake, dbt_utils) | SQL models with lineage, tests, incremental models and docs as code |
 | Orchestration | **Apache Airflow** | Required by the brief; dependency graph, retries, backfills, alerting |
 | Containerisation | **Docker** + Docker Hub | One reproducible image with all Python code and DAGs |
 | Infrastructure as code | **Terraform** (AWS + Snowflake providers) | Every cloud resource is versioned and reproducible; state kept remotely in S3 |
@@ -166,12 +164,22 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 ├── terraform/
 │   ├── bootstrap/                   # ✅ state bucket (run once, local state)
 │   └── main/                        # ✅ lake bucket + Snowflake objects (remote state in S3)
-├── airflow/                         # ⏳ DAG and alert plugin
-├── dbt_cdebite/                     # ⏳ staging / intermediate / marts / snapshots / tests
-├── docker/                          # ⏳ Airflow image
-├── .github/workflows/               # ⏳ CI and CD
+│       └── iam.tf                   # ✅ pipeline IAM user + least-privilege policy (gated)
+├── airflow/
+│   ├── dags/cdebite_pipeline.py     # ✅ the daily DAG
+│   └── plugins/alerts.py            # ✅ Slack failure alert
+├── dbt_cdebite/
+│   ├── macros/                      # ✅ reusable cleaning (timestamps, phones, ids) + schema naming
+│   ├── models/staging/              # ✅ 12 stg_* views: types, casing, dedup, parsing + tests
+│   ├── models/intermediate/         # ✅ timings, costs, funnel, GPS trips
+│   └── models/marts/                # ✅ core/ (dims + facts) and business/ (one mart per blind spot)
+├── docker/Dockerfile                # ✅ Airflow image (code + DAG + dbt in its own venv)
+├── docker-compose.yml               # ✅ local Airflow stack (LocalExecutor)
+├── scripts/dbt.sh                   # runs dbt locally with settings from .env
+├── .github/workflows/               # ✅ ci.yml (lint) and cd.yml (Docker Hub)
 └── docs/
     ├── BUILD_LOG.md                 # step-by-step build decisions and data findings
+    ├── data_profile.md              # raw-data profiling: every grime issue + its dbt rule
     └── gsheets_data_dictionary.md   # verified Google Sheets columns
 ```
 
@@ -186,8 +194,42 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 | S3 | app_events / driver_gps_pings | 77,490 / 80,073 (Oct 2026, 31 daily partitions) | Daily partition + 3-day lookback |
 | Google Sheets | courier_shifts_incentives / marketing_campaigns_promos / restaurant_commission_contracts / support_refunds_disputes | 3,472 / 5 / 240 / 662 | Full refresh, all cells as text |
 
-Data quality findings are recorded in [docs/BUILD_LOG.md](docs/BUILD_LOG.md). One example: there are 17,327 payments
-for 15,500 orders (payment retries), and 240 commission contracts for 120 restaurants (terms that change over time).
+Data quality findings (with the dbt rule for each) are in [docs/data_profile.md](docs/data_profile.md). Examples: 17,327 payments
+for 15,500 orders (retries), 832 duplicate GPS pings, 220 refunds with `#UPPERCASE` order IDs, and 29% of app events arriving in the next day's partition.
+
+### Data model (Snowflake `MARTS`)
+
+Star schema, joined on the source IDs:
+
+| Type | Models |
+|---|---|
+| Dimensions | `dim_users`, `dim_restaurants` (with current commission rate), `dim_couriers` (with shift stats), `dim_promo`, `dim_date`, `dim_city` |
+| Facts | `fct_orders` (incremental), `fct_order_items`, `fct_payments` (every attempt + `is_latest_attempt`), `fct_app_events` (incremental), `fct_delivery_performance` |
+| Business marts | `mart_order_profitability` (blind spot 1), `mart_delivery_delays` (2), `mart_promo_performance` + `mart_funnel_dropoff` (3) |
+
+Blind spot 4 (data reliability) is answered by the pipeline itself: staging rules for every grime issue, 106 dbt
+tests, source freshness checks, idempotent reruns, and retries with alerts.
+
+**Incremental facts:** `fct_orders` and `fct_app_events` MERGE on their primary key and only reprocess rows loaded
+in the last 3 days (the same lookback the S3 extractor uses for late partitions).
+
+### Business assumptions
+
+All thresholds are dbt `vars` in `dbt_cdebite/dbt_project.yml`, so they can be changed in one place.
+
+- **Time zone:** peaks, dates and hours use Lisbon local time.
+- **Late:** placed → delivered takes more than **60 minutes**.
+- **Peak hours:** 12–14h and 19–22h.
+- **Slow prep:** more than 10 minutes over the restaurant's own average prep time.
+- **Slow transit:** more than 30 minutes.
+- **Net contribution per order** = commission (rate of the contract in force **on the order date** × subtotal)
+  + delivery fee − courier cost − promo discount − approved refunds.
+  - **Courier cost:** hourly rate × (restaurant accepted → delivered), plus the peak bonus on peak-hour orders. The
+    rate comes from the shift covering the order, otherwise the courier's average rate.
+  - **Promo discounts** are funded by the platform.
+  - **Pending refunds** are reported as exposure, not cost.
+  - **Cancelled orders** earn no revenue.
+- **Repeat order:** the same customer places another delivered order within 30 days.
 
 ---
 
@@ -247,6 +289,34 @@ python -m extract.s3_events_extract --run-id initial_load --start-date 2026-10-0
 python -m extract.gsheets_extract --run-id initial_load
 # add --dry-run to read and count without writing
 ```
+These CLI runs are for testing; in production Airflow runs the same functions.
+
+### Step 6: Run the pipeline in Airflow
+```bash
+docker compose up -d --build        # UI at http://localhost:8080
+```
+1. Unpause `cdebite_pipeline`; it runs daily at midnight UTC.
+2. For the first load, use **Trigger DAG w/ config** with `{"s3_start_date": "2026-10-01", "s3_end_date": "2026-10-31"}`.
+
+The DAG runs:
+```
+start → [extract_postgres (6 tasks) | extract_s3_events | extract_gsheets]
+      → load_raw_to_snowflake → dbt_source_freshness → dbt_run → dbt_test → end
+```
+- **Retries:** every task retries twice with exponential backoff.
+- **Alerts:** a final failure posts to Slack (`SLACK_WEBHOOK_URL`).
+- **Reruns:** rerunning a run_id rewrites the same lake files and replaces the same RAW rows.
+
+### Step 7: dbt locally (optional)
+```bash
+scripts/dbt.sh deps && scripts/dbt.sh build      # all models + tests
+```
+
+### Step 8: CI/CD
+1. **CI** (`ci.yml`) runs on every push and PR: ruff, sqlfluff (Snowflake dialect), and terraform fmt/validate.
+2. **CD** (`cd.yml`) runs on every push to `main`. It builds `docker/Dockerfile` and pushes
+   `<user>/cdebite-airflow:<sha>` and `:latest` to Docker Hub.
+3. Add these GitHub Secrets: `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN` (a Docker Hub access token).
 
 ---
 
@@ -254,9 +324,19 @@ python -m extract.gsheets_extract --run-id initial_load
 
 - **Snowflake region:** Zurich (`AWS_EU_CENTRAL_2`); the lake is in Frankfurt (`eu-central-1`), so the warehouse reads
   across regions. The brief's Frankfurt requirement applies to the AWS data.
-- **IAM via Terraform:** the course AWS user has S3 and SSM rights only; `iam:CreateRole` returns AccessDenied (tested). The raw layer is therefore loaded into Snowflake by a Python loader (`write_pandas`) instead of storage integration + `COPY INTO`.
-- **Terraform's Snowflake user** has `ACCOUNTADMIN`, which the storage integration needs; pipelines use the
+- **IAM via Terraform:** `terraform/main/iam.tf` defines the pipeline user and its least-privilege policy, but the
+  course AWS user can't create IAM resources (`iam:CreateRole` returned AccessDenied when tested). The resources
+  therefore sit behind `enable_iam = false`; with an account that allows it, run `terraform apply -var enable_iam=true`.
+  For the same reason the raw layer is loaded by a Python loader (`write_pandas`) instead of a storage integration
+  + `COPY INTO`, which needs an IAM role.
+- **Terraform's Snowflake user** has `ACCOUNTADMIN` (it creates the database and roles); pipelines use the
   least-privilege `CDEBITE_TRANSFORMER` role.
+- **Funnel:** in the source data nearly every session reaches `order_placed`, so funnel drop-off is close to zero.
+  The mart is built and would show drop-off as soon as the app logs abandoned sessions.
+- **Courier shifts** start between 08:00 and 19:00 (about 6 hours each) while orders arrive around the clock: only ~19% of orders fall inside their
+  courier's recorded shift. We report this as a shift-gap finding and use each courier's average rate for costing.
+- **Commission history:** the contracts sheet already carries `effective_from`/`effective_to`, so orders are costed
+  with the rate valid on the order date without an SCD2 snapshot.
 - **Historical source data** (October–November 2026): daily runs dated today find no new S3 partitions; the initial
   load uses a backfill date range.
 

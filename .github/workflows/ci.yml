@@ -1,0 +1,38 @@
+# CI: lint every push and pull request. No cloud credentials needed.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.17.8
+      - run: ruff check extract airflow
+
+  sql-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install sqlfluff==4.6.1
+      # Jinja templater with dbt builtins (see .sqlfluff): no Snowflake connection required.
+      - run: sqlfluff lint dbt_cdebite/models
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive terraform
+      # -backend=false: validate syntax and provider schemas without touching remote state.
+      - run: terraform -chdir=terraform/bootstrap init -backend=false && terraform -chdir=terraform/bootstrap validate
+      - run: terraform -chdir=terraform/main init -backend=false && terraform -chdir=terraform/main validate

@@ -1,0 +1,19 @@
+# SQL lint config for the dbt models (used locally and in CI).
+# Jinja templater + dbt builtins: lints without needing a Snowflake connection in CI.
+[sqlfluff]
+dialect = snowflake
+templater = jinja
+max_line_length = 120
+# Excluded = project style conventions, not correctness: aligned spacing (LT01),
+# column order (ST06), select * in CTEs (AM04), keyword-like names (RF04),
+# "t" vs "as t" table aliases (AL01), join operand order (ST09), bare JOIN = INNER (AM05),
+# column qualification style in incremental subqueries on {{ this }} (RF02, RF03).
+exclude_rules = LT01, ST06, AM04, RF04, AL01, ST09, AM05, RF02, RF03
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = dbt_cdebite/macros
+library_path = dbt_cdebite/sqlfluff_libs
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower

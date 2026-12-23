@@ -1,0 +1,86 @@
+version: 2
+
+models:
+  - name: dim_users
+    columns:
+      - name: user_id
+        tests: [unique, not_null]
+  - name: dim_restaurants
+    columns:
+      - name: restaurant_id
+        tests: [unique, not_null]
+  - name: dim_couriers
+    columns:
+      - name: courier_id
+        tests: [unique, not_null]
+  - name: dim_promo
+    columns:
+      - name: promo_code
+        tests: [unique, not_null]
+  - name: dim_date
+    columns:
+      - name: date_day
+        tests: [unique, not_null]
+  - name: dim_city
+    columns:
+      - name: city
+        tests: [unique, not_null]
+
+  - name: fct_orders
+    description: One row per order with revenue, costs and delivery flags. Incremental merge on order_id.
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: user_id
+        tests:
+          - relationships: {to: ref('dim_users'), field: user_id}
+      - name: restaurant_id
+        tests:
+          - relationships: {to: ref('dim_restaurants'), field: restaurant_id}
+      - name: courier_id
+        tests:
+          - relationships: {to: ref('dim_couriers'), field: courier_id}
+      - name: promo_code
+        tests:
+          - relationships: {to: ref('dim_promo'), field: promo_code}
+      - name: order_date
+        tests:
+          - relationships: {to: ref('dim_date'), field: date_day}
+      - name: city
+        tests:
+          - relationships: {to: ref('dim_city'), field: city}
+  - name: fct_order_items
+    columns:
+      - name: order_item_id
+        tests: [unique, not_null]
+  - name: fct_payments
+    columns:
+      - name: payment_id
+        tests: [unique, not_null]
+  - name: fct_app_events
+    description: One row per app event. Incremental merge on event_id, 3-day lookback.
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+  - name: fct_delivery_performance
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+
+  - name: mart_order_profitability
+    description: Blind spot 1 - net contribution margin by day, city and restaurant.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [order_date, restaurant_id]
+  - name: mart_delivery_delays
+    description: Blind spot 2 - lateness and its drivers by day, city and hour.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [order_date, city, order_hour]
+  - name: mart_promo_performance
+    description: Blind spot 3 - promo cost, contribution and 30-day repeat rate.
+    columns:
+      - name: promo_code
+        tests: [unique, not_null]
+  - name: mart_funnel_dropoff
+    description: Blind spot 3 - funnel step counts by day, city and platform.

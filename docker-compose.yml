@@ -27,6 +27,8 @@ x-airflow-common: &airflow-common
     - ./airflow/dags:/opt/airflow/dags
     - ./airflow/plugins:/opt/airflow/plugins
     - ./extract:/opt/airflow/extract            # live code during development
+    - ./dbt_cdebite/models:/opt/airflow/dbt_cdebite/models
+    - ./dbt_cdebite/macros:/opt/airflow/dbt_cdebite/macros
     - airflow-logs:/opt/airflow/logs
     - ${HOME}/.aws:/home/airflow/.aws:ro
     - ${HOME}/.snowflake:/home/airflow/.snowflake:ro

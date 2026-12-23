@@ -51,3 +51,16 @@ variable "snowflake_public_key_path" {
   type        = string
   default     = "~/.snowflake/cdebite_rsa_key.pub"
 }
+
+# ---------- IAM ----------
+variable "enable_iam" {
+  description = "Create the pipeline IAM user/policy. Off by default: the course account denies iam:Create* to our user."
+  type        = bool
+  default     = false
+}
+
+variable "supabase_ssm_parameter" {
+  description = "SSM parameter holding the Supabase credentials (read at runtime by the extractor)"
+  type        = string
+  default     = "/production/supabase/database/credentials"
+}

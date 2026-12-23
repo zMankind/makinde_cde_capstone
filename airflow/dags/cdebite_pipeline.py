@@ -4,7 +4,8 @@
       ├─ extract_postgres (TaskGroup: one task per table, in parallel)
       ├─ extract_s3_events
       └─ extract_gsheets
-    → load_raw_to_snowflake → end          (dbt tasks are added in Phase 4)
+    → load_raw_to_snowflake
+    → dbt_source_freshness → dbt_run (staging → intermediate → marts) → dbt_test → end
 
 Determinism: every task uses Airflow's run_id and ds, so a rerun of the same
 DAG run writes to the same lake paths and replaces the same RAW rows.
@@ -18,12 +19,14 @@ from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task, task_group
 from airflow.models.param import Param
+from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
-
 from alerts import notify_failure
 
 DATE_OR_EMPTY = r"^$|^\d{4}-\d{2}-\d{2}$"
 POSTGRES_TABLES = ["users", "restaurants", "orders", "payments", "order_items", "couriers"]
+# dbt runs from its own virtualenv in the image; paths come from env vars set in the Dockerfile.
+DBT = 'cd "$DBT_PROJECT_DIR" && "$DBT_BIN"'
 
 default_args = {
     "owner": "cdebite-data",
@@ -92,8 +95,14 @@ def cdebite_pipeline():
 
         return load_to_snowflake(run_id=context["run_id"])
 
+    # append_env=True: the dbt process inherits the container env (Snowflake settings, DBT_* paths).
+    dbt_source_freshness = BashOperator(task_id="dbt_source_freshness",
+                                        bash_command=f"{DBT} source freshness", append_env=True)
+    dbt_run = BashOperator(task_id="dbt_run", bash_command=f"{DBT} run", append_env=True)
+    dbt_test = BashOperator(task_id="dbt_test", bash_command=f"{DBT} test", append_env=True)
+
     extracts = [extract_postgres_group(), extract_s3_events(), extract_gsheets()]
-    start >> extracts >> load_raw_to_snowflake() >> end
+    start >> extracts >> load_raw_to_snowflake() >> dbt_source_freshness >> dbt_run >> dbt_test >> end
 
 
 cdebite_pipeline()

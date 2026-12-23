@@ -1,0 +1,50 @@
+version: 2
+
+models:
+  - name: int_order_timings
+    description: Per-order delivery stage durations, lateness, peak and shift-coverage flags.
+    tests:
+      - dbt_utils.expression_is_true:
+          expression: "prep_mins >= 0 and transit_mins >= 0"
+          config: {where: "is_delivered"}
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: is_late
+        description: Null unless delivered; true when placed->delivered > var late_threshold_mins.
+      - name: courier_on_shift
+        description: Assigned courier had a recorded shift covering placed_at.
+
+  - name: int_order_costs
+    description: Per-order revenue and cost lines (see assumptions in the SQL header / README).
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: commission_rate
+        description: Rate of the contract in force on the order date.
+        tests:
+          - not_null:
+              config: {where: "is_delivered"}
+      - name: courier_hourly_rate
+        tests:
+          - not_null:
+              config: {where: "is_delivered"}
+      - name: courier_cost
+        tests:
+          - dbt_utils.expression_is_true: {expression: ">= 0"}
+
+  - name: int_sessions_funnel
+    description: One row per app session with a reached_<step> flag per funnel step.
+    columns:
+      - name: session_id
+        tests: [unique, not_null]
+
+  - name: int_courier_trips
+    description: One row per order trip from GPS pings (distance, speed, GPS quality).
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [order_id, courier_id]
+    columns:
+      - name: distance_km
+        tests:
+          - dbt_utils.expression_is_true: {expression: ">= 0"}

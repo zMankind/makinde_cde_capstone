@@ -242,3 +242,66 @@
   run), while the full-load tables (order_items, couriers, sheets) reloaded. RAW keeps each run's rows (history), so
   staging must take the **latest run per key**. *Screenshot: Airflow Graph view all green.*
 - **Phase 2 + Phase 3 load done, orchestrated by Airflow.** Next: profile RAW, then dbt.
+
+## 2026-12-22: Phase 3, profiling RAW
+- `extract/profile_raw.py` (read-only SQL) writes `docs/data_profile.md`: keys, nulls, formats, sanity and orphan checks on all 12 tables.
+- **Real grime found:** run history in RAW; 832 duplicate GPS pings (retries); 1,827 orders with payment retries; promo code
+  casing; 220 refunds with `#UPPERCASE` order IDs (all match after cleaning); 8+ phone formats with extensions; unpadded
+  hand-typed timestamps and numbers-as-text in Sheets; **29% of app events arrive in the next day's partition** (late arrivals).
+- **Checked clean:** emails, cities, order timestamps/amounts, line totals, Postgres FKs, GPS coordinates. dbt tests still guard these.
+- The findings → rules table at the end of `data_profile.md` is the spec for dbt staging *(and the data-quality slide)*.
+
+## 2026-12-22 — Phase 4 (dbt): project setup + staging layer green
+
+- **dbt env:** separate conda env `cdebite-dbt` (dbt-core/dbt-snowflake 1.10, dbt_utils 1.4.2) so dbt's
+  dependencies don't clash with the extractors/Airflow. Wrapper `scripts/dbt.sh` loads `.env` and runs dbt.
+- **Connection:** `profiles.yml` reads only env vars (same key pair + least-privilege role `CDEBITE_TRANSFORMER`),
+  so it is safe to commit. `generate_schema_name` macro keeps exact schema names (STAGING, not STAGING_STAGING).
+- **Reusable cleaning macros** (`macros/cleaning.sql`): `latest_per_key`, `to_utc`, `parse_ts` (multi-format
+  sheet timestamps), `parse_num`, `clean_phone`, `clean_id` (fixes `#UPPER-UUID` refund order ids).
+- **12 staging models**, one per RAW table: types cast, text trimmed/cased, latest row per PK across runs,
+  GPS/event duplicates removed (earliest copy kept), all payment attempts kept with `is_latest_attempt` flag,
+  app events re-dated by `event_timestamp` (fixes the 29% late-partition rows).
+- **62 tests**: unique/not_null PKs, accepted_values on statuses/cities, relationships (orders→users/
+  restaurants/couriers, payments/items/refunds→orders, shifts→couriers, contracts→restaurants), not_null on
+  every parsed sheet field (catches unparseable formats), amount arithmetic checks, delivered_at >= placed_at.
+- **Result:** `dbt build --select staging` → PASS=74 ERROR=0.
+- **Gotcha:** dbt_utils `expression_is_true` under a column prefixes the column name; whole-row expressions
+  (e.g. email regex) must be model-level tests.
+
+## 2026-12-22 — Phase 4 (dbt): intermediate layer green
+
+- **Business assumptions as dbt `vars`** in `dbt_project.yml`: Lisbon local time, late > 60 min,
+  peak hours 12-14h & 19-22h, slow prep = 10 min over the restaurant's own average, slow transit > 30 min.
+- **int_order_timings:** accept / kitchen / prep / transit / total minutes, is_late, is_peak,
+  prep overrun vs restaurant average, `courier_on_shift`.
+- **int_order_costs:** commission from the contract valid on the order date (time-ranged join),
+  courier cost = hourly rate x (accepted -> delivered) + peak bonus, platform-funded promos,
+  approved refunds as cost (pending shown as exposure), `net_contribution`.
+- **int_sessions_funnel:** one row per session with reached_<step> flags.
+- **int_courier_trips:** GPS distance (haversine between consecutive pings), speeds, GPS quality.
+- **Tests:** PK uniqueness, non-negative durations/costs, every delivered order has a commission rate
+  and a courier rate. `dbt build --select intermediate` → PASS=16.
+- **First insights (Oct 2026, delivered orders):** 15.5% late; 32% slow transit vs 13% slow prep;
+  only 18.8% of orders placed while the assigned courier was on a recorded shift (shifts start 08-19h,
+  orders arrive 24h) = a real shift-gap finding. Revenue €228k, courier cost €129k, promos €21k,
+  refunds €14k → net contribution €64k (~€5.2/order). Funnel: nearly every session converts
+  (synthetic data), so funnel drop-off is reported as "no material drop-off found".
+
+## 2026-12-23 — Marts, dbt in Airflow, CI/CD, IAM code
+
+- **Scope check against the guide:** dropped the SCD2 snapshot (not in the guide; the contracts sheet already has
+  effective dates and costing joins on the order date). Kept one business mart per blind spot.
+- **Marts:** 6 dims, 5 facts (`fct_orders`, `fct_app_events` incremental MERGE with 3-day `_loaded_at` lookback),
+  4 business marts (profitability, delivery delays, promo performance, funnel drop-off). Full `dbt build` PASS=137.
+- **Airflow:** DAG now `... → load_raw_to_snowflake → dbt_source_freshness → dbt_run → dbt_test → end`
+  (BashOperator). dbt lives in its own virtualenv inside the image to avoid dependency clashes with Airflow;
+  `dbt deps` runs at image build. Verified `dbt debug` connection OK from inside the container.
+- **Evidence of retries:** the midnight scheduled run (old image) failed on DNS errors (laptop offline); logs show
+  attempt=3 before the run was marked failed and the failure callback fired.
+- **CI:** ruff (`ruff.toml`), sqlfluff with the jinja templater + dbt builtins (`.sqlfluff`, a small `dbt_utils`
+  stub so no Snowflake connection is needed), terraform fmt/validate with `-backend=false`. All pass locally.
+  sqlfluff `fix` reformatted the models; dbt rebuilt PASS=137 afterwards (formatting only).
+- **CD:** build + push `cdebite-airflow:<sha>` and `:latest` to Docker Hub using GitHub Secrets.
+- **IAM:** `terraform/main/iam.tf` = pipeline user + least-privilege policy (source bucket read, lake read/write,
+  one SSM parameter, KMS decrypt via SSM only), gated by `enable_iam=false`. Plan: no infra changes.

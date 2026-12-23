@@ -18,3 +18,8 @@ output "snowflake_warehouse" {
 output "snowflake_role" {
   value = snowflake_account_role.transformer.name
 }
+
+output "pipeline_policy_json" {
+  description = "Least-privilege policy for the pipeline (rendered even when enable_iam = false)"
+  value       = data.aws_iam_policy_document.pipeline.json
+}

@@ -1,0 +1,30 @@
+name: cdebite
+version: "1.0.0"
+profile: cdebite
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages"]
+
+# Business assumptions, kept in one place so they are easy to explain and change.
+vars:
+  local_timezone: "Europe/Lisbon"   # peaks are judged on Lisbon wall-clock time
+  late_threshold_mins: 60           # an order is late if placed -> delivered exceeds this
+  peak_hours: [12, 13, 19, 20, 21]  # lunch 12-14h and dinner 19-22h, local time
+  slow_prep_buffer_mins: 10         # kitchen is "slow" if prep exceeds the restaurant's own average by this much
+  slow_transit_mins: 30             # transit is "slow" above this
+
+models:
+  cdebite:
+    staging:
+      +schema: STAGING
+      +materialized: view      # thin, always-fresh cleaning layer
+    intermediate:
+      +schema: INTERMEDIATE
+      +materialized: view
+    marts:
+      +schema: MARTS
+      +materialized: table     # fast for BI; rebuilt each run
+

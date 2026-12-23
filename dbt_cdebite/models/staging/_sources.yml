@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Raw layer loaded by Airflow from the S3 lake. Every run's rows are kept (history); staging keeps the latest copy per key.
+    database: CDEBITE
+    schema: RAW
+    loaded_at_field: _loaded_at
+    freshness:   # `dbt source freshness`: is the pipeline still delivering?
+      warn_after: {count: 1, period: day}
+      error_after: {count: 3, period: day}
+    tables:
+      - name: postgres_users
+      - name: postgres_restaurants
+      - name: postgres_orders
+      - name: postgres_order_items
+      - name: postgres_payments
+      - name: postgres_couriers
+      - name: s3_app_events
+      - name: s3_driver_gps_pings
+      - name: gsheets_marketing_campaigns_promos
+      - name: gsheets_courier_shifts_incentives
+      - name: gsheets_restaurant_commission_contracts
+      - name: gsheets_support_refunds_disputes
