@@ -1,14 +1,5 @@
 -- One row per order: revenue and cost lines for net contribution margin (blind spot 1).
---
--- Assumptions (documented in the README):
---   * Platform revenue = restaurant commission on the subtotal + the delivery fee.
---   * Commission rate = the contract in force on the order's local date (contracts change over time).
---   * Promo discounts are funded by the platform (a marketing cost).
---   * Courier cost = courier's hourly rate x time from restaurant acceptance to delivery,
---     + peak bonus per order when the order is in a peak hour. Rate comes from the shift the
---     order falls in, otherwise the courier's average shift rate.
---   * Only APPROVED refunds are a cost; pending refunds are reported separately as exposure.
---   * Revenue and courier cost only apply to delivered orders.
+-- Costing assumptions are listed in the README ("Business assumptions").
 with timings as (
     select * from {{ ref('int_order_timings') }}
 ),

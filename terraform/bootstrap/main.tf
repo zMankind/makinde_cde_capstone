@@ -1,11 +1,5 @@
-# Bootstrap: creates the S3 bucket that holds the Terraform state for
-# terraform/main. Run once. This config keeps its OWN state locally
-# (chicken-and-egg: the remote backend doesn't exist yet).
-#
-# Locking: terraform/main uses S3 native locking (backend `use_lockfile = true`,
-# Terraform >= 1.10): a .tflock object in this same bucket. That replaces the
-# DynamoDB lock table, which is deprecated and needs DynamoDB permissions the
-# course account doesn't grant.
+# State bucket for terraform/main. Run once; this config keeps its own state locally.
+# Locking uses S3 lockfiles (use_lockfile) instead of a DynamoDB table.
 
 terraform {
   required_version = ">= 1.6"
@@ -28,7 +22,7 @@ provider "aws" {
   }
 }
 
-# ---------- State bucket ----------
+# State bucket
 resource "aws_s3_bucket" "tf_state" {
   bucket = var.state_bucket_name
 

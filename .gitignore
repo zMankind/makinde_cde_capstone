@@ -1,4 +1,4 @@
-# ---------- Secrets (NEVER commit) ----------
+# Secrets (NEVER commit)
 .env
 .env.*
 !.env.example
@@ -9,7 +9,7 @@ gcp-sa-*.json
 *credentials*.json
 secrets/
 
-# ---------- Terraform ----------
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -18,21 +18,21 @@ secrets/
 crash.log
 .terraform.lock.hcl.bak
 
-# ---------- dbt ----------
+# dbt
 dbt_cdebite/target/
 dbt_cdebite/logs/
 dbt_cdebite/dbt_packages/
 profiles.yml
 .user.yml
 
-# ---------- Airflow ----------
+# Airflow
 logs/
 airflow/logs/
 airflow.db
 airflow.cfg
 standalone_admin_password.txt
 
-# ---------- Python ----------
+# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -40,15 +40,12 @@ venv/
 .pytest_cache/
 .ruff_cache/
 
-# ---------- OS / editor ----------
+# OS / editor
 .DS_Store
 .vscode/
 .idea/
 
-# ---------- Local data samples ----------
+# Local data samples
 *.parquet
 data/
-
-# ---------- Local AI assistant notes (not part of the repo) ----------
-CLAUDE.md
 !dbt_cdebite/profiles.yml

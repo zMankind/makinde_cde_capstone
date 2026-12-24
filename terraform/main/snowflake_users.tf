@@ -1,4 +1,4 @@
-# ---------- Service user (created by hand once, then imported) ----------
+# Service user (created by hand once, then imported)
 # Terraform needs a user to log in with before it can manage anything, so
 # CDEBITE_SVC and its first public key were created manually in Snowsight.
 # These import blocks bring that user under Terraform from then on.
@@ -28,8 +28,8 @@ resource "snowflake_service_user" "svc" {
   comment                        = "Programmatic user for Terraform, loader, dbt and Airflow (key-pair only)"
 }
 
-# Terraform itself needs ACCOUNTADMIN (storage integration). Pipelines use
-# CDEBITE_TRANSFORMER instead (granted in snowflake.tf).
+# Terraform needs ACCOUNTADMIN to create the database and roles.
+# Pipelines use CDEBITE_TRANSFORMER instead (snowflake.tf).
 import {
   to = snowflake_grant_account_role.svc_accountadmin
   id = "\"ACCOUNTADMIN\"|USER|\"CDEBITE_SVC\""

@@ -44,9 +44,9 @@ def shape(col: str) -> str:
 
 # (section, title, sql). {T:...} is replaced with the latest-per-PK subquery.
 CHECKS = [
-    # ---------- volumes & keys ----------
+    # volumes & keys
     ("Keys", "Raw rows vs distinct primary keys (all runs, then the true source duplicates within one run)", None),
-    # ---------- users ----------
+    # users
     ("Users", "Email problems",
      "select count(*) total, count_if(email is null or trim(email)='') missing, "
      "count_if(email <> lower(trim(email))) needs_lower_trim, "
@@ -58,12 +58,12 @@ CHECKS = [
      "select city, count(*) n from {T:POSTGRES_USERS} group by 1 order by 2 desc limit 12"),
     ("Users", "Account status values",
      "select account_status, count(*) n from {T:POSTGRES_USERS} group by 1 order by 2 desc"),
-    # ---------- restaurants & couriers ----------
+    # restaurants & couriers
     ("Restaurants", "City / cuisine variants",
      "select city, cuisine_type, count(*) n from {T:POSTGRES_RESTAURANTS} group by 1,2 order by 3 desc limit 12"),
     ("Couriers", "Vehicle type and city variants",
      "select vehicle_type, city, count(*) n from {T:POSTGRES_COURIERS} group by 1,2 order by 3 desc limit 12"),
-    # ---------- orders ----------
+    # orders
     ("Orders", "Order status values",
      "select order_status, count(*) n from {T:POSTGRES_ORDERS} group by 1 order by 2 desc"),
     ("Orders", "Promo code variants",
@@ -85,7 +85,7 @@ CHECKS = [
      "from {T:POSTGRES_ORDERS} o left join {T:POSTGRES_USERS} u on o.user_id=u.user_id "
      "left join {T:POSTGRES_RESTAURANTS} r on o.restaurant_id=r.restaurant_id "
      "left join {T:POSTGRES_COURIERS} c on o.courier_id=c.courier_id"),
-    # ---------- items & payments ----------
+    # items & payments
     ("Order items", "Line total vs quantity x unit price",
      "select count(*) total, count_if(abs(line_total - quantity*unit_price) > 0.01) line_total_mismatch, "
      "count_if(quantity <= 0) non_positive_qty from {T:POSTGRES_ORDER_ITEMS}"),
@@ -97,7 +97,7 @@ CHECKS = [
     ("Payments", "Duplicate provider transaction refs",
      "select count(*) dup_refs from (select provider_txn_ref from {T:POSTGRES_PAYMENTS} where provider_txn_ref is not null "
      "group by 1 having count(*) > 1)"),
-    # ---------- S3 ----------
+    # S3
     ("App events", "Event names",
      "select event_name, count(*) n from {T:S3_APP_EVENTS} group by 1 order by 2 desc"),
     ("App events", "Late arrival: ingested_at - event_timestamp",
@@ -115,7 +115,7 @@ CHECKS = [
      "count_if(received_at < ping_timestamp) received_before_ping from {T:S3_DRIVER_GPS_PINGS}"),
     ("GPS pings", "Courier status values",
      "select courier_status, count(*) n from {T:S3_DRIVER_GPS_PINGS} group by 1 order by 2 desc"),
-    # ---------- Sheets (all strings) ----------
+    # Sheets (all strings)
     ("Sheets: promos", "All rows",
      "select * exclude (_loaded_at, _source_system, _run_id) from {T:GSHEETS_MARKETING_CAMPAIGNS_PROMOS}"),
     ("Sheets: courier shifts", "Timestamp formats",

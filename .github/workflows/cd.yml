@@ -1,5 +1,5 @@
-# CD: on every push to main, build the Airflow image (Python code + DAG + dbt) and push it to Docker Hub.
-# Credentials come from GitHub Secrets: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (an access token, not a password).
+# Build the Airflow image and push it to Docker Hub on every push to main.
+# Needs the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN repository secrets.
 name: cd
 
 on:
@@ -21,7 +21,6 @@ jobs:
           context: .
           file: docker/Dockerfile
           push: true
-          # :<sha> = exact, traceable version; :latest = most recent build of main.
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/cdebite-airflow:${{ github.sha }}
             ${{ secrets.DOCKERHUB_USERNAME }}/cdebite-airflow:latest

@@ -1,13 +1,6 @@
-# ---------- Pipeline identity (least privilege) ----------
-# What the Airflow pipeline needs on AWS, and nothing more:
-#   * read the course source bucket (app events, GPS pings)
-#   * read the one SSM parameter with the Supabase credentials
-#   * read/write our own lake bucket (raw files + watermark state)
-#
-# Gated by var.enable_iam because the course account denies iam:CreateUser/CreatePolicy
-# to our IAM user. With an account that allows it: terraform apply -var enable_iam=true
-# Access keys are deliberately NOT created here (they would be stored in Terraform state);
-# create them once in the console/CLI and keep them in the local AWS profile.
+# Pipeline IAM user: read the source bucket and the Supabase SSM parameter, read/write the lake.
+# Off by default (enable_iam) because the course account can't create IAM resources.
+# Access keys are not created here, so they never end up in Terraform state.
 
 data "aws_caller_identity" "current" {}
 

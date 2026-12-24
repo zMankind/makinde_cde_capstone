@@ -1,20 +1,19 @@
-# CDEBite pipeline image: official Airflow + our Python code, DAGs and dependencies.
-# Secrets are NEVER baked in: they're mounted or passed as env vars at runtime.
+# Airflow image with the extractors, DAGs and dbt. No secrets are baked in.
 FROM apache/airflow:2.10.5-python3.11
 
-# Python dependencies first (cached layer: only rebuilt when requirements change).
+# dependencies first so this layer is cached
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
-# Our code. /opt/airflow is on PYTHONPATH, so DAGs can `import extract...`.
+# /opt/airflow is on PYTHONPATH so the DAGs can import extract
 COPY --chown=airflow:root extract/ /opt/airflow/extract/
 COPY --chown=airflow:root airflow/dags/ /opt/airflow/dags/
 
-# dbt in its OWN virtualenv: its pinned libraries would clash with Airflow's constraints.
+# dbt gets its own virtualenv: its dependencies clash with Airflow's
 RUN python -m venv /home/airflow/dbt-venv \
  && /home/airflow/dbt-venv/bin/pip install --no-cache-dir "dbt-core~=1.10.0" "dbt-snowflake~=1.10.0"
 
-# dbt project (target/, logs/, dbt_packages/ are excluded by .dockerignore); packages installed at build.
+# dbt project; packages are installed at build time
 COPY --chown=airflow:root dbt_cdebite/ /opt/airflow/dbt_cdebite/
 RUN cd /opt/airflow/dbt_cdebite && /home/airflow/dbt-venv/bin/dbt deps --profiles-dir . \
  && chmod -R g+rwX /opt/airflow/dbt_cdebite

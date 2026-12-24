@@ -19,5 +19,4 @@ dbt_cdebite/target/
 dbt_cdebite/logs/
 dbt_cdebite/dbt_packages/
 docs/
-CLAUDE.md
 .DS_Store

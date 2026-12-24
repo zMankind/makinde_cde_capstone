@@ -1,4 +1,4 @@
-# ---------- Data lake bucket ----------
+# Data lake bucket
 # Raw extracts land under raw/<source>/<entity>/ingest_date=.../run_id=.../data.parquet
 resource "aws_s3_bucket" "lake" {
   bucket = var.lake_bucket_name

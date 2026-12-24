@@ -16,7 +16,7 @@ variable "source_bucket_name" {
   default     = "cde-capstone-project"
 }
 
-# ---------- Snowflake ----------
+# Snowflake
 # Values come from terraform.tfvars (gitignored); see example.tfvars.
 variable "snowflake_organization_name" {
   description = "First part of the account identifier (ORG-ACCOUNT)"
@@ -52,7 +52,7 @@ variable "snowflake_public_key_path" {
   default     = "~/.snowflake/cdebite_rsa_key.pub"
 }
 
-# ---------- IAM ----------
+# IAM
 variable "enable_iam" {
   description = "Create the pipeline IAM user/policy. Off by default: the course account denies iam:Create* to our user."
   type        = bool

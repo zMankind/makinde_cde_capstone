@@ -136,12 +136,15 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 │   ├── postgres_extract.py          # Supabase → lake (incremental + full loads)
 │   ├── s3_events_extract.py         # course S3 → lake (daily + lookback, backfill)
 │   ├── gsheets_extract.py           # Google Sheets → lake (full refresh, all text)
+│   ├── snowflake_load.py            # lake → Snowflake RAW (idempotent per run)
+│   ├── profile_raw.py               # read-only profiling of RAW → docs/data_profile.md
 │   └── utils/
 │       ├── naming.py                # snake_case column names
 │       ├── s3_writer.py             # metadata columns + idempotent Parquet writes
 │       ├── watermark.py             # incremental high-water marks (rerun-safe)
 │       ├── pg.py                    # read-only Postgres connection (fail fast)
 │       ├── gsheets.py               # read-only Google Sheets client
+│       ├── snowflake_conn.py        # key-pair Snowflake connection
 │       └── ssm.py                   # secrets from AWS SSM at runtime
 ├── terraform/
 │   ├── bootstrap/                   # state bucket (run once, local state)
@@ -160,7 +163,8 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 ├── scripts/dbt.sh                   # runs dbt locally with settings from .env
 ├── .github/workflows/               # ci.yml (lint) and cd.yml (Docker Hub)
 └── docs/
-    ├── BUILD_LOG.md                 # step-by-step build decisions and data findings
+    ├── CDEBite_presentation.pptx    # management presentation
+    ├── screenshots/                 # Airflow runs and the failure-alert email
     ├── data_profile.md              # raw-data profiling: every grime issue + its dbt rule
     └── gsheets_data_dictionary.md   # verified Google Sheets columns
 ```

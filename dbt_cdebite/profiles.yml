@@ -1,5 +1,4 @@
-# No secrets here: every value comes from environment variables (.env locally,
-# container env in Airflow, GitHub Secrets in CI). Safe to commit.
+# All values come from environment variables, so this file holds no secrets.
 cdebite:
   target: dev
   outputs:

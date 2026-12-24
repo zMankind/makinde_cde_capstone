@@ -1,11 +1,8 @@
 """CDEBite unified data pipeline.
 
-    start
-      ├─ extract_postgres (TaskGroup: one task per table, in parallel)
-      ├─ extract_s3_events
-      └─ extract_gsheets
-    → load_raw_to_snowflake
-    → dbt_source_freshness → dbt_run (staging → intermediate → marts) → dbt_test → end
+    start >> [extract_postgres (one task per table), extract_s3_events, extract_gsheets]
+          >> load_raw_to_snowflake
+          >> dbt_source_freshness >> dbt_run >> dbt_test >> end
 
 Determinism: every task uses Airflow's run_id and ds, so a rerun of the same
 DAG run writes to the same lake paths and replaces the same RAW rows.

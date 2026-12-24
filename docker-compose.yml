@@ -1,9 +1,5 @@
-# Local Airflow stack for the CDEBite pipeline (LocalExecutor: no Redis/Celery needed).
-#   docker compose up -d --build     -> UI at http://localhost:8080
-#   docker compose down              -> stop (add -v to also wipe Airflow's metadata DB)
-#
-# Secrets are mounted read-only from your machine at runtime, never copied into the image:
-#   ~/.aws (AWS CLI credentials: S3 + SSM), ~/.snowflake (key pair), ./gcp-sa-cdebite.json (Google SA).
+# Local Airflow stack (LocalExecutor). UI: http://localhost:8080
+# Credentials are mounted read-only at runtime, never copied into the image.
 
 x-airflow-common: &airflow-common
   build:
@@ -23,8 +19,7 @@ x-airflow-common: &airflow-common
     AWS_REGION: eu-central-1
     SNOWFLAKE_PRIVATE_KEY_PATH: /home/airflow/.snowflake/cdebite_rsa_key.p8
     GOOGLE_SA_KEY_PATH: /opt/airflow/secrets/gcp-sa-cdebite.json
-    # Failure-alert email. Defaults go to the local Mailpit inbox (http://localhost:8025);
-    # set SMTP_* in .env to use a real mail server instead.
+    # alert emails go to the local Mailpit inbox unless SMTP_* is set in .env
     AIRFLOW__SMTP__SMTP_HOST: ${SMTP_HOST:-mailpit}
     AIRFLOW__SMTP__SMTP_PORT: ${SMTP_PORT:-1025}
     AIRFLOW__SMTP__SMTP_STARTTLS: ${SMTP_STARTTLS:-False}
@@ -47,7 +42,7 @@ x-airflow-common: &airflow-common
       condition: service_healthy
 
 services:
-  # Local SMTP server that catches Airflow's alert emails (web inbox on :8025). Nothing is sent out.
+  # local SMTP server for alert emails, inbox at http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.21
     ports:
@@ -70,8 +65,7 @@ services:
 
   airflow-init:
     <<: *airflow-common
-    # Keep the official entrypoint (it registers our host UID inside the container).
-    # db migrate must succeed; creating the admin user may "fail" only because it already exists.
+    # the admin user may already exist on re-runs
     command: bash -c "airflow db migrate && (airflow users create --username ${AIRFLOW_ADMIN_USER:-admin} --password ${AIRFLOW_ADMIN_PASSWORD:-admin} --firstname Admin --lastname User --role Admin --email admin@example.com || echo 'admin user already exists')"
     restart: "no"
 

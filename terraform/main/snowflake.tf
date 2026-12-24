@@ -1,4 +1,4 @@
-# ---------- Compute ----------
+# Compute
 resource "snowflake_warehouse" "cdebite" {
   name                = "CDEBITE_WH"
   warehouse_size      = "XSMALL"
@@ -8,7 +8,7 @@ resource "snowflake_warehouse" "cdebite" {
   comment             = "CDEBite pipeline: loads, dbt, ad-hoc"
 }
 
-# ---------- Storage ----------
+# Storage
 resource "snowflake_database" "cdebite" {
   name    = "CDEBITE"
   comment = "CDEBite unified data platform"
@@ -20,7 +20,7 @@ resource "snowflake_schema" "layers" {
   name     = each.value
 }
 
-# ---------- Access: least-privilege role for loader, dbt and Airflow ----------
+# Access: least-privilege role for loader, dbt and Airflow
 resource "snowflake_account_role" "transformer" {
   name    = "CDEBITE_TRANSFORMER"
   comment = "Loads RAW and builds STAGING/INTERMEDIATE/MARTS. No account-level admin rights."

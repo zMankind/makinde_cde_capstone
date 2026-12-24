@@ -1,5 +1,5 @@
 -- Same event can be read on several runs (3-day lookback): keep the earliest
--- ingested copy. Event date comes from event_timestamp, NOT the partition
+-- ingested copy. Event date comes from event_timestamp, not the partition
 -- (29% of events land in the next day's partition).
 select
     event_id,
