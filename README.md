@@ -4,9 +4,6 @@ A production-style data platform for **CDEBite**, an on-demand food delivery com
 It brings together transactional, clickstream/telemetry and spreadsheet data into one modelled warehouse,
 so leadership can answer questions about order profitability, delivery delays and marketing performance.
 
-> **Status:** work in progress (CDE Capstone, Cohort 3). This README is updated as each part is built.
-> Items marked ✅ are built and verified; ⏳ are in progress or planned.
-
 ---
 
 ## 1. Project overview
