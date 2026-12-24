@@ -11,11 +11,9 @@ Callable from Airflow (extract_postgres(...)) and from the CLI:
 
 import argparse
 import logging
-import time
 from datetime import datetime, timezone
 
 import pandas as pd
-import psycopg2
 from psycopg2 import sql
 
 from extract.utils import watermark
@@ -24,7 +22,6 @@ from extract.utils.s3_writer import write_raw
 
 log = logging.getLogger(__name__)
 SOURCE = "postgres"
-MAX_ATTEMPTS = 3  # per table, on network errors (Airflow retries the whole task on top)
 
 # table -> incremental column (None = full load)
 TABLES = {
@@ -84,23 +81,14 @@ def extract_table(conn, table: str, run_id: str, ingest_date: str, dry_run: bool
 def extract_postgres(
     run_id: str, ingest_date: str, tables: list[str] | None = None, dry_run: bool = False
 ) -> list[dict]:
-    """Entry point for Airflow and the CLI. Returns one summary per table."""
+    """Entry point for Airflow and the CLI. Returns one summary per table.
+    Network failures raise; Airflow retries the task (2 retries, exponential backoff)."""
     tables = tables or list(TABLES)
     results = []
     conn = get_connection()
     try:
         for table in tables:
-            for attempt in range(1, MAX_ATTEMPTS + 1):
-                try:
-                    result = extract_table(conn, table, run_id, ingest_date, dry_run)
-                    break
-                except psycopg2.OperationalError as exc:  # network drop, timeout, server closed
-                    if attempt == MAX_ATTEMPTS:
-                        raise
-                    log.warning("postgres %s attempt %d failed (%s); reconnecting", table, attempt, exc)
-                    conn.close()
-                    time.sleep(5 * attempt)  # simple backoff: 5s, 10s
-                    conn = get_connection()
+            result = extract_table(conn, table, run_id, ingest_date, dry_run)
             log.info("postgres %s", result)
             results.append(result)
     finally:

@@ -9,7 +9,6 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 # Our code. /opt/airflow is on PYTHONPATH, so DAGs can `import extract...`.
 COPY --chown=airflow:root extract/ /opt/airflow/extract/
 COPY --chown=airflow:root airflow/dags/ /opt/airflow/dags/
-COPY --chown=airflow:root airflow/plugins/ /opt/airflow/plugins/
 
 # dbt in its OWN virtualenv: its pinned libraries would clash with Airflow's constraints.
 RUN python -m venv /home/airflow/dbt-venv \

@@ -23,7 +23,7 @@ resource "snowflake_schema" "layers" {
 # ---------- Access: least-privilege role for loader, dbt and Airflow ----------
 resource "snowflake_account_role" "transformer" {
   name    = "CDEBITE_TRANSFORMER"
-  comment = "Loads RAW and builds STAGING/INTERMEDIATE/MARTS/SNAPSHOTS. No account-level admin rights."
+  comment = "Loads RAW and builds STAGING/INTERMEDIATE/MARTS. No account-level admin rights."
 }
 
 # Role hierarchy best practice: custom roles roll up to SYSADMIN so admins can

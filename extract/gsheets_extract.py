@@ -14,7 +14,6 @@ Callable from Airflow (extract_gsheets(...)) and from the CLI:
 import argparse
 import logging
 import re
-import time
 from datetime import datetime, timezone
 
 import gspread
@@ -25,7 +24,6 @@ from extract.utils.s3_writer import write_raw
 
 log = logging.getLogger(__name__)
 SOURCE = "gsheets"
-MAX_ATTEMPTS = 3
 
 ENTITIES = [
     "marketing_campaigns_promos",
@@ -74,15 +72,7 @@ def sheet_to_frame(ss: gspread.Spreadsheet) -> pd.DataFrame:
 
 
 def extract_entity(ss, entity: str, run_id: str, ingest_date: str, dry_run: bool) -> dict:
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            df = sheet_to_frame(ss)
-            break
-        except gspread.exceptions.APIError as exc:  # quota (429) or transient Google errors
-            if attempt == MAX_ATTEMPTS:
-                raise
-            log.warning("gsheets %s attempt %d failed (%s); retrying", entity, attempt, exc)
-            time.sleep(10 * attempt)
+    df = sheet_to_frame(ss)  # API errors raise; Airflow retries the task
 
     summary = {"entity": entity, "sheet_title": ss.title, "rows": len(df), "columns": len(df.columns)}
     if not dry_run:

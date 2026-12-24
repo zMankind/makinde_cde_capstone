@@ -34,7 +34,6 @@ x-airflow-common: &airflow-common
     AIRFLOW__SMTP__SMTP_MAIL_FROM: ${SMTP_MAIL_FROM:-airflow@cdebite.local}
   volumes:
     - ./airflow/dags:/opt/airflow/dags
-    - ./airflow/plugins:/opt/airflow/plugins
     - ./extract:/opt/airflow/extract            # live code during development
     - ./dbt_cdebite/models:/opt/airflow/dbt_cdebite/models
     - ./dbt_cdebite/macros:/opt/airflow/dbt_cdebite/macros

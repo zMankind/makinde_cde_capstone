@@ -43,7 +43,7 @@ variable "snowflake_private_key_path" {
 variable "snowflake_schemas" {
   description = "Medallion-style layers inside the CDEBITE database"
   type        = set(string)
-  default     = ["RAW", "STAGING", "INTERMEDIATE", "MARTS", "SNAPSHOTS"]
+  default     = ["RAW", "STAGING", "INTERMEDIATE", "MARTS"]
 }
 
 variable "snowflake_public_key_path" {

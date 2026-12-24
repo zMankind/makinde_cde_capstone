@@ -129,8 +129,8 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 - **Incremental Postgres loads** on `updated_at` with a watermark stored in the lake. Each run records its window, so
   a **rerun reproduces exactly the same rows**. Tables without `updated_at` (`order_items`, `couriers`) are fully reloaded.
 - **Late-arriving data.** The S3 extractor processes the run date plus a **3-day lookback**; duplicates are removed in staging.
-- **Fail fast, then retry.** Postgres connections use TCP keepalives, a 2-minute statement timeout and per-table retries,
-  so a dropped network fails and retries instead of hanging.
+- **Fail fast, then retry.** Postgres connections use TCP keepalives and a 2-minute statement timeout, so a dropped
+  network fails quickly instead of hanging; Airflow then retries the task with exponential backoff.
 - **Least privilege.**
   - **Supabase:** opened in a read-only session.
   - **Google Sheets:** read with read-only OAuth scopes.
@@ -152,8 +152,6 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 │   ├── postgres_extract.py          # ✅ Supabase → lake (incremental + full loads)
 │   ├── s3_events_extract.py         # ✅ course S3 → lake (daily + lookback, backfill)
 │   ├── gsheets_extract.py           # ✅ Google Sheets → lake (full refresh, all text)
-│   ├── check_supabase.py            # read-only connectivity check
-│   ├── check_gsheets.py             # read-only connectivity check
 │   └── utils/
 │       ├── naming.py                # snake_case column names
 │       ├── s3_writer.py             # metadata columns + idempotent Parquet writes
@@ -278,8 +276,8 @@ terraform init && terraform apply                                # lake bucket +
 
 ### Step 4: Check connectivity (read-only)
 ```bash
-python -m extract.check_supabase
-python -m extract.check_gsheets
+python -m extract.postgres_extract --dry-run     # reads and counts, writes nothing
+python -m extract.gsheets_extract --dry-run
 ```
 
 ### Step 5: Run the extractors

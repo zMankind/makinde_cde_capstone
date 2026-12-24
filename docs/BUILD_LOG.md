@@ -328,3 +328,13 @@
   arrived in the Mailpit inbox.
 - Removed `airflow/plugins/alerts.py` (Slack). Screenshots kept in `docs/screenshots/`: October backfill
   ingestion run (green) and the overnight network-down run (failed, downstream stopped).
+
+## 2026-12-24 — Cleanup: remove overkill
+
+- Removed the in-extractor retry loops (Postgres and Sheets): Airflow already retries each task twice with
+  exponential backoff, so there is now one retry mechanism.
+- Removed the slide generator script (the .pptx is the deliverable), the one-off connectivity check scripts
+  (every extractor has `--dry-run`), the empty Airflow plugins folder and its mounts, and empty placeholder folders.
+- Terraform: dropped the unused SNAPSHOTS schema (snapshots were out of scope).
+- Verified after cleanup: ruff and sqlfluff clean, terraform fmt/validate ok, `dbt build` PASS=137, image rebuilt,
+  both DAGs load with no import errors.

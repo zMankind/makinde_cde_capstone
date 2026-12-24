@@ -5,7 +5,6 @@ profile: cdebite
 model-paths: ["models"]
 macro-paths: ["macros"]
 
-test-paths: ["tests"]
 clean-targets: ["target", "dbt_packages"]
 
 # Business assumptions, kept in one place so they are easy to explain and change.
