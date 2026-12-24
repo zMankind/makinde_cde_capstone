@@ -36,22 +36,6 @@ An ELT platform that **extracts** every source into a raw data lake (Parquet on 
 **Snowflake**, and **transforms** it with **dbt** into clean, tested, dimensional models, orchestrated end to end
 by **Apache Airflow**, packaged with **Docker**, provisioned with **Terraform** and shipped through **GitHub Actions**.
 
-### Progress
-
-| Area | Status |
-|---|---|
-| Source access (Supabase via SSM, S3, Google Sheets service account) | ✅ |
-| Terraform: remote state, data lake bucket, Snowflake database/schemas/warehouse/role/service user | ✅ |
-| Terraform: pipeline IAM user + least-privilege policy | ✅ code + valid plan; apply gated by `enable_iam` (course AWS user is denied `iam:Create*`) |
-| Extraction to raw layer: Postgres (6 tables) | ✅ |
-| Extraction to raw layer: S3 events (2 entities) | ✅ |
-| Extraction to raw layer: Google Sheets (4 sheets) | ✅ |
-| Load raw into Snowflake (Python loader, run by Airflow): 12 RAW tables | ✅ |
-| dbt: 12 staging, 4 intermediate, 11 star-schema, 4 business marts; 106 tests | ✅ `dbt build` PASS=137 |
-| Airflow orchestration: extract → lake → RAW → dbt freshness → run → test | ✅ |
-| Docker image with Python code, DAG and dbt (built locally) | ✅ |
-| CI (ruff, sqlfluff, terraform fmt/validate) and CD (build + push to Docker Hub) | ✅ workflows in `.github/workflows/` |
-
 ---
 
 ## 2. Architecture
@@ -149,9 +133,9 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 ├── requirements.txt                 # Python dependencies (installed into the Airflow image)
 ├── .env.example                     # template for local settings: placeholders only
 ├── extract/                         # extraction layer (raw)
-│   ├── postgres_extract.py          # ✅ Supabase → lake (incremental + full loads)
-│   ├── s3_events_extract.py         # ✅ course S3 → lake (daily + lookback, backfill)
-│   ├── gsheets_extract.py           # ✅ Google Sheets → lake (full refresh, all text)
+│   ├── postgres_extract.py          # Supabase → lake (incremental + full loads)
+│   ├── s3_events_extract.py         # course S3 → lake (daily + lookback, backfill)
+│   ├── gsheets_extract.py           # Google Sheets → lake (full refresh, all text)
 │   └── utils/
 │       ├── naming.py                # snake_case column names
 │       ├── s3_writer.py             # metadata columns + idempotent Parquet writes
@@ -160,21 +144,21 @@ blind spot (`MARTS`) → tests validate every layer. Airflow runs it daily with 
 │       ├── gsheets.py               # read-only Google Sheets client
 │       └── ssm.py                   # secrets from AWS SSM at runtime
 ├── terraform/
-│   ├── bootstrap/                   # ✅ state bucket (run once, local state)
-│   └── main/                        # ✅ lake bucket + Snowflake objects (remote state in S3)
-│       └── iam.tf                   # ✅ pipeline IAM user + least-privilege policy (gated)
+│   ├── bootstrap/                   # state bucket (run once, local state)
+│   └── main/                        # lake bucket + Snowflake objects (remote state in S3)
+│       └── iam.tf                   # pipeline IAM user + least-privilege policy (gated)
 ├── airflow/
-│   ├── dags/cdebite_pipeline.py     # ✅ the daily DAG
-│   └── dags/cdebite_alert_test.py   # ✅ forced failure to prove the email alert
+│   ├── dags/cdebite_pipeline.py     # the daily DAG
+│   └── dags/cdebite_alert_test.py   # forced failure to prove the email alert
 ├── dbt_cdebite/
-│   ├── macros/                      # ✅ reusable cleaning (timestamps, phones, ids) + schema naming
-│   ├── models/staging/              # ✅ 12 stg_* views: types, casing, dedup, parsing + tests
-│   ├── models/intermediate/         # ✅ timings, costs, funnel, GPS trips
-│   └── models/marts/                # ✅ core/ (dims + facts) and business/ (one mart per blind spot)
-├── docker/Dockerfile                # ✅ Airflow image (code + DAG + dbt in its own venv)
-├── docker-compose.yml               # ✅ local Airflow stack (LocalExecutor)
+│   ├── macros/                      # reusable cleaning (timestamps, phones, ids) + schema naming
+│   ├── models/staging/              # 12 stg_* views: types, casing, dedup, parsing + tests
+│   ├── models/intermediate/         # timings, costs, funnel, GPS trips
+│   └── models/marts/                # core/ (dims + facts) and business/ (one mart per blind spot)
+├── docker/Dockerfile                # Airflow image (code + DAG + dbt in its own venv)
+├── docker-compose.yml               # local Airflow stack (LocalExecutor)
 ├── scripts/dbt.sh                   # runs dbt locally with settings from .env
-├── .github/workflows/               # ✅ ci.yml (lint) and cd.yml (Docker Hub)
+├── .github/workflows/               # ci.yml (lint) and cd.yml (Docker Hub)
 └── docs/
     ├── BUILD_LOG.md                 # step-by-step build decisions and data findings
     ├── data_profile.md              # raw-data profiling: every grime issue + its dbt rule
